@@ -9,7 +9,11 @@ use std::path::Path;
 use craft_font_index as cfi;
 use serde_json::Value;
 
-const INDEXES: &[&str] = &["indexes/google-fonts.json", "indexes/noto.json"];
+const INDEXES: &[&str] = &[
+    "indexes/google-fonts.json",
+    "indexes/noto.json",
+    "indexes/artcraft-fonts.json",
+];
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -34,12 +38,12 @@ fn strs(v: &Value) -> Vec<&str> {
 }
 
 /// The rules every index follows, whatever its source.
-fn check_index(idx: &Value, licenses: &[&str]) {
+fn check_index(idx: &Value, licenses: &[&str], expected_version: &str, max_file: u64) {
     let version = idx["version"].as_str().unwrap();
     let major: u64 = version.split('.').next().unwrap().parse().unwrap();
     assert_eq!(major, 1);
     assert_eq!(idx["schema"].as_u64(), Some(major));
-    assert_eq!(version, cfi::VERSION);
+    assert_eq!(version, expected_version);
     let source = idx["source"].as_str().unwrap();
     let info = &idx["source_info"];
     assert_eq!(info["id"], source);
@@ -51,11 +55,13 @@ fn check_index(idx: &Value, licenses: &[&str]) {
     assert!(
         templates
             .iter()
-            .all(|t| t.starts_with("https://") && t.contains("{path}"))
+            .all(|t| t.starts_with("https://") && (t.contains("{path}") || t.contains("{sha256}")))
     );
-    assert!(cfi::is_repo(idx["repo"].as_str().unwrap()));
     assert!(is_hex(idx["commit"].as_str().unwrap(), 40));
-    assert_eq!(idx["ref"], idx["commit"]);
+    if let Some(repo) = idx.get("repo") {
+        assert!(cfi::is_repo(repo.as_str().unwrap()));
+        assert_eq!(idx["ref"], idx["commit"]);
+    }
 
     let languages = idx["languages"].as_array().unwrap();
     let lang_ids: Vec<&str> = languages
@@ -144,7 +150,9 @@ fn check_index(idx: &Value, licenses: &[&str]) {
         }
         // 1.2 fields.
         let tags = strs(&fam["tags"]);
-        assert!(!tags.is_empty(), "{name}: no tags");
+        if !strs(&fam["categories"]).is_empty() {
+            assert!(!tags.is_empty(), "{name}: no tags");
+        }
         assert!(
             tags.windows(2).all(|w| w[0] < w[1]),
             "{name}: tags are not sorted and unique"
@@ -159,7 +167,10 @@ fn check_index(idx: &Value, licenses: &[&str]) {
         if let Some(c) = fam.get("copyright") {
             let c = c.as_str().unwrap();
             assert!(!c.trim().is_empty(), "{name}");
-            assert!(!c.contains(char::is_control), "{name}: copyright parts are joined by spaces");
+            assert!(
+                !c.contains(char::is_control),
+                "{name}: copyright parts are joined by spaces"
+            );
         }
         if let Some(u) = fam.get("upstream") {
             assert!(u.as_str().unwrap().starts_with("https://"), "{name}");
@@ -185,7 +196,9 @@ fn check_index(idx: &Value, licenses: &[&str]) {
                 "{name}: two files named like {path}"
             );
             let file_urls = cfi::file_urls(idx, fam, f).unwrap_or_else(|e| panic!("{path}: {e}"));
-            assert_eq!(file_urls.len(), templates.len(), "{path}");
+            if f.get("file_urls").is_none() && fam.get("file_urls").is_none() {
+                assert_eq!(file_urls.len(), templates.len(), "{path}");
+            }
             assert!(urls.insert(file_urls[0].clone()), "{path} is listed twice");
             assert!(path.ends_with(".ttf") || path.ends_with(".otf"), "{path}");
             assert!(
@@ -194,7 +207,7 @@ fn check_index(idx: &Value, licenses: &[&str]) {
             );
             assert!(is_hex(f["sha256"].as_str().unwrap(), 64), "{path}");
             let size = f["size"].as_u64().unwrap();
-            assert!(size > 0 && size <= 64 * 1024 * 1024, "{path}");
+            assert!(size > 0 && size <= max_file, "{path}");
             let weight = f["weight"].as_u64().unwrap();
             assert!((1..=1000).contains(&weight), "{path}");
             let style = f["style"].as_str().unwrap();
@@ -273,7 +286,7 @@ fn check_index(idx: &Value, licenses: &[&str]) {
 #[test]
 fn google_fonts_index_is_valid() {
     let idx = load("indexes/google-fonts.json");
-    check_index(&idx, &["OFL", "APACHE2", "UFL"]);
+    check_index(&idx, &["OFL", "APACHE2", "UFL"], cfi::VERSION, 64 << 20);
     assert_eq!(idx["source"], cfi::google::SOURCE_ID);
     let families = idx["families"].as_array().unwrap();
     assert!(families.len() > 1000, "{} families", families.len());
@@ -343,7 +356,7 @@ fn google_fonts_index_is_valid() {
 #[test]
 fn noto_index_is_valid() {
     let idx = load("indexes/noto.json");
-    check_index(&idx, &["OFL"]);
+    check_index(&idx, &["OFL"], cfi::VERSION, 64 << 20);
     assert_eq!(idx["source"], cfi::noto::SOURCE_ID);
     assert!(
         idx.get("base_url").is_none(),
@@ -392,9 +405,81 @@ fn noto_index_is_valid() {
 }
 
 #[test]
+fn artcraft_fonts_index_is_valid() {
+    let idx = load("indexes/artcraft-fonts.json");
+    check_index(
+        &idx,
+        &[
+            "OFL",
+            "APACHE2",
+            "UFL",
+            "MIT",
+            "CC0",
+            "CC-BY",
+            "BITSTREAM-VERA",
+            "DEJAVU",
+        ],
+        cfi::VERSION_1_3,
+        128 << 20,
+    );
+    assert_eq!(idx["source"], cfi::mirror::SOURCE_ID);
+    assert_eq!(idx["source_info"]["name"], cfi::mirror::SOURCE_NAME);
+    let templates = strs(&idx["source_info"]["file_urls"]);
+    assert_eq!(
+        templates[0],
+        cfi::mirror::MIRROR_FILES,
+        "the mirror comes first"
+    );
+    let mut shas = BTreeSet::new();
+    for fam in idx["families"].as_array().unwrap() {
+        let name = fam["family"].as_str().unwrap();
+        assert!(
+            fam["license_spdx"].as_str().is_some_and(|s| !s.is_empty()),
+            "{name}"
+        );
+        let mut support = vec![&fam["license_file"]];
+        support.extend(fam.get("notice_file"));
+        support.extend(
+            fam.get("extra_files")
+                .map_or(&[][..], |e| e.as_array().unwrap()),
+        );
+        for s in support {
+            let urls = cfi::file_urls(&idx, fam, s).unwrap();
+            assert_eq!(
+                urls[0],
+                cfi::mirror::MIRROR_LICENCES.replace("{sha256}", s["sha256"].as_str().unwrap()),
+                "{name}: licence files come from the mirror first"
+            );
+        }
+        for f in fam["files"].as_array().unwrap() {
+            let path = f["path"].as_str().unwrap();
+            assert!(
+                shas.insert(f["sha256"].as_str().unwrap()),
+                "{path}: the same file in two entries"
+            );
+            let urls = cfi::file_urls(&idx, fam, f).unwrap();
+            assert!(
+                urls[0].starts_with("https://fonts.artcraft.build/v1/files/"),
+                "{path}"
+            );
+            if let Some(a) = f.get("archive") {
+                assert_eq!(a["member"], f["path"], "{path}");
+                assert!(is_hex(a["sha256"].as_str().unwrap(), 64), "{path}");
+                assert!(a["url"].as_str().unwrap().starts_with("https://"), "{path}");
+                assert_eq!(
+                    urls.len(),
+                    1,
+                    "{path}: an archive member has no upstream URL of its own"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn sources_json_pins_every_index() {
     let sources = load("sources.json");
-    assert_eq!(sources["version"], cfi::VERSION);
+    assert_eq!(sources["version"], cfi::VERSION_1_3);
     let list = sources["indexes"].as_array().unwrap();
     assert_eq!(list.len(), INDEXES.len());
     for (entry, path) in list.iter().zip(INDEXES) {

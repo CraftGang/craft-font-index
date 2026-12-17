@@ -5,6 +5,13 @@ use serde_json::{Value, json};
 
 use crate::{SCHEMA, VERSION, sha256_hex};
 
+fn minor(version: &str) -> u32 {
+    version
+        .split_once('.')
+        .and_then(|(_, m)| m.parse().ok())
+        .unwrap_or(0)
+}
+
 /// One built-in index: its path relative to `sources.json`, and its JSON and gzipped bytes.
 pub struct Entry<'a> {
     pub path: &'a str,
@@ -14,9 +21,16 @@ pub struct Entry<'a> {
 
 pub fn build(entries: &[Entry]) -> Result<Value, String> {
     let mut indexes = Vec::new();
+    // The file is as new as the newest index it lists.
+    let mut version = VERSION.to_string();
     for e in entries {
         let idx: Value =
             serde_json::from_slice(e.json).map_err(|err| format!("{}: {err}", e.path))?;
+        if let Some(v) = idx["version"].as_str()
+            && minor(v) > minor(&version)
+        {
+            version = v.to_string();
+        }
         let info = &idx["source_info"];
         let families = idx["families"].as_array().map_or(&[][..], Vec::as_slice);
         let files: usize = families
@@ -38,7 +52,7 @@ pub fn build(entries: &[Entry]) -> Result<Value, String> {
             "files": files,
         }));
     }
-    Ok(json!({"schema": SCHEMA, "version": VERSION, "indexes": indexes}))
+    Ok(json!({"schema": SCHEMA, "version": version, "indexes": indexes}))
 }
 
 /// `sources.json` with one index per line.

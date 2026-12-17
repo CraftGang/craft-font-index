@@ -672,7 +672,9 @@ pub fn build_index(
         name: "Noto",
         homepage: "https://notofonts.github.io",
         commit: &manifest.notofonts_commit,
-        repo: REPO,
+        repo: Some(REPO),
+        version: crate::VERSION,
+        file_urls: crate::GITHUB_FILE_URLS,
         base_urls: None,
     };
     Ok((finish_index(&header, families, lang), counts))

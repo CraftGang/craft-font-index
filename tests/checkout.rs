@@ -252,3 +252,32 @@ fn downloads_match_index() {
         }
     }
 }
+
+/// The ArtCraft Fonts index regenerates from the craft-font-mirror checkout at its commit.
+/// Needs `CRAFT_FONT_MIRROR` (the checkout) and `GOOGLE_FONTS_CHECKOUT` (for the language data).
+#[test]
+#[ignore = "needs a craft-font-mirror checkout"]
+fn regenerating_artcraft_fonts_matches() {
+    let committed = committed("indexes/artcraft-fonts.json");
+    let mirror = env_dir("CRAFT_FONT_MIRROR");
+    assert_eq!(
+        git_head(&mirror),
+        committed["commit"].as_str().unwrap(),
+        "the checkout is not at the index's commit"
+    );
+    let lang =
+        cfi::lang::LangData::load(&env_dir("GOOGLE_FONTS_CHECKOUT"), &mut Vec::new()).unwrap();
+    let manifests = cfi::mirror::load_manifests(&mirror.join("families"), &mut Vec::new()).unwrap();
+    let tombstones = cfi::mirror::Tombstones::load(&mirror.join("removed.toml")).unwrap();
+    let curation = cfi::tags::Curation::load_default().unwrap();
+    let (index, _) = cfi::mirror::build_index(
+        &manifests,
+        &tombstones,
+        &lang,
+        &curation,
+        committed["commit"].as_str().unwrap(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    assert_eq!(cfi::to_json(&index), cfi::to_json(&committed));
+}
