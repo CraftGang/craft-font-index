@@ -1,4 +1,4 @@
-{"schema":1,"version":"1.3","source":"artcraft-fonts","commit":"8976270d994f80c0ad88cd8a84e081cd65bce4f1","source_info":{"id":"artcraft-fonts","name":"ArtCraft Fonts","homepage":"https://fonts.artcraft.build","curated":true,"file_urls":["https://fonts.artcraft.build/v1/files/{sha256}","https://cdn.jsdelivr.net/gh/{repo}@{ref}/{path}","https://raw.githubusercontent.com/{repo}/{ref}/{path}"]},"languages":[
+{"schema":1,"version":"1.3","source":"artcraft-fonts","commit":"8976270d994f80c0ad88cd8a84e081cd65bce4f1","source_info":{"id":"artcraft-fonts","name":"Craft Fonts","homepage":"https://fonts.artcraft.build","curated":true,"file_urls":["https://fonts.artcraft.build/v1/files/{sha256}","https://cdn.jsdelivr.net/gh/{repo}@{ref}/{path}","https://raw.githubusercontent.com/{repo}/{ref}/{path}"]},"languages":[
 {"id":"aa_Latn","name":"Afar","autonym":"Qafar","script":"Latn","population":2119662,"historical":false},
 {"id":"ab_Cyrl","name":"Abkhazian","autonym":"Аԥсшәа","script":"Cyrl","population":91952,"historical":false},
 {"id":"abi_Latn","name":"Abidji","autonym":"ogbru","script":"Latn","population":50500,"historical":false},

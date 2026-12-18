@@ -253,7 +253,7 @@ fn downloads_match_index() {
     }
 }
 
-/// The ArtCraft Fonts index regenerates from the craft-font-mirror checkout at its commit.
+/// The Craft Fonts index regenerates from the craft-font-mirror checkout at its commit.
 /// Needs `CRAFT_FONT_MIRROR` (the checkout) and `GOOGLE_FONTS_CHECKOUT` (for the language data).
 #[test]
 #[ignore = "needs a craft-font-mirror checkout"]

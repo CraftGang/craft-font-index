@@ -1,4 +1,4 @@
-//! The ArtCraft Fonts index, from the family manifests of craft-font-mirror.
+//! The Craft Fonts index, from the family manifests of craft-font-mirror.
 //!
 //! Reads `families/*.json` and `removed.toml` and fetches nothing: a manifest holds everything
 //! the index needs from a font (axes, instances, PostScript names, character map), so no font
@@ -19,7 +19,7 @@ use crate::{IndexHeader, VERSION_1_3, finish_index, is_ref, is_repo};
 
 pub const SOURCE_ID: &str = "artcraft-fonts";
 /// The name the index shows; the one place to rename the source.
-pub const SOURCE_NAME: &str = "ArtCraft Fonts";
+pub const SOURCE_NAME: &str = "Craft Fonts";
 pub const HOMEPAGE: &str = "https://fonts.artcraft.build";
 /// Where the mirror service serves a font file, by its sha256.
 pub const MIRROR_FILES: &str = "https://fonts.artcraft.build/v1/files/{sha256}";

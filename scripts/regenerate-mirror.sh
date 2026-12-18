@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the ArtCraft Fonts index and sources.json from a craft-font-mirror checkout.
+# Regenerates the Craft Fonts index and sources.json from a craft-font-mirror checkout.
 # Run by hand; review `git diff --stat` and commit.
 #
 #   scripts/regenerate-mirror.sh <craft-font-mirror checkout>
