@@ -70,7 +70,9 @@ pub fn build_index(
         name: "Google Fonts",
         homepage: "https://fonts.google.com",
         commit,
-        repo: REPO,
+        repo: Some(REPO),
+        version: crate::VERSION,
+        file_urls: crate::GITHUB_FILE_URLS,
         base_urls: Some((
             format!("https://cdn.jsdelivr.net/gh/{REPO}@{commit}/"),
             format!("https://raw.githubusercontent.com/{REPO}/{commit}/"),

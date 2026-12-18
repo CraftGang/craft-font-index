@@ -10,6 +10,7 @@ pub mod font;
 pub mod google;
 pub mod lang;
 pub mod licence;
+pub mod mirror;
 pub mod noto;
 pub mod pb;
 pub mod sample;
@@ -30,6 +31,8 @@ pub use google::{LICENSE_DIRS, build_index};
 /// Format version, `MAJOR.MINOR`. Readers reject an unknown major version; a minor version
 /// only adds fields.
 pub const VERSION: &str = "1.2";
+/// The version of an index that uses the 1.3 additions (see [`mirror`]).
+pub const VERSION_1_3: &str = "1.3";
 /// The major version as a number, the field photocraft#2453's reader checks.
 pub const SCHEMA: u32 = 1;
 
@@ -61,8 +64,12 @@ pub(crate) struct IndexHeader<'a> {
     pub homepage: &'a str,
     /// The commit the index was generated from, and the default `{ref}`.
     pub commit: &'a str,
-    /// The default `{repo}`.
-    pub repo: &'a str,
+    /// The default `{repo}`, if the source has one.
+    pub repo: Option<&'a str>,
+    /// `version`: [`VERSION`], or [`VERSION_1_3`] for an index with the 1.3 fields.
+    pub version: &'a str,
+    /// `source_info.file_urls`.
+    pub file_urls: &'a [&'a str],
     /// Format 1.0's `base_url` and `fallback_base_url`, for a source whose files all share them.
     pub base_urls: Option<(String, String)>,
 }
@@ -237,7 +244,7 @@ pub(crate) fn finish_index(
         .collect();
     let mut index = serde_json::Map::new();
     index.insert("schema".into(), json!(SCHEMA));
-    index.insert("version".into(), json!(VERSION));
+    index.insert("version".into(), json!(header.version));
     index.insert("source".into(), json!(header.source));
     index.insert("commit".into(), json!(header.commit));
     if let Some((base, fallback)) = &header.base_urls {
@@ -251,11 +258,13 @@ pub(crate) fn finish_index(
             "name": header.name,
             "homepage": header.homepage,
             "curated": true,
-            "file_urls": GITHUB_FILE_URLS,
+            "file_urls": header.file_urls,
         }),
     );
-    index.insert("repo".into(), json!(header.repo));
-    index.insert("ref".into(), json!(header.commit));
+    if let Some(repo) = header.repo {
+        index.insert("repo".into(), json!(repo));
+        index.insert("ref".into(), json!(header.commit));
+    }
     index.insert("languages".into(), json!(languages));
     index.insert("scripts".into(), json!(scripts));
     index.insert("samples".into(), Value::Object(samples));
@@ -313,10 +322,11 @@ pub fn gzip(data: &[u8]) -> Vec<u8> {
     enc.finish().expect("writing to a Vec")
 }
 
-/// The download URLs of `entry` (a file or a `license_file`) of `family`, best first: each
-/// `source_info.file_urls` template with `{repo}` and `{ref}` taken from the entry, else the
-/// family, else the index, and `{path}` percent-encoded per segment. An index without
-/// `source_info` is format 1.0 and uses `base_url` and `fallback_base_url`.
+/// The download URLs of `entry` (a file or a `license_file`) of `family`, best first: each URL
+/// template filled in. The templates are the entry's own `file_urls`, else the family's, else
+/// `source_info.file_urls`. `{repo}` and `{ref}` come from the entry, else the family, else the
+/// index; `{path}` is percent-encoded per segment; `{sha256}` is the entry's `sha256`. An index
+/// without `source_info` is format 1.0 and uses `base_url` and `fallback_base_url`.
 pub fn file_urls(index: &Value, family: &Value, entry: &Value) -> Result<Vec<String>, String> {
     let path = entry["path"].as_str().ok_or("entry has no path")?;
     if path.is_empty()
@@ -333,7 +343,10 @@ pub fn file_urls(index: &Value, family: &Value, entry: &Value) -> Result<Vec<Str
         .map(percent_encode)
         .collect::<Vec<_>>()
         .join("/");
-    let Some(templates) = index["source_info"]["file_urls"].as_array() else {
+    let Some(templates) = [entry, family, &index["source_info"]]
+        .into_iter()
+        .find_map(|v| v["file_urls"].as_array())
+    else {
         return Ok([&index["base_url"], &index["fallback_base_url"]]
             .into_iter()
             .filter_map(Value::as_str)
@@ -350,6 +363,11 @@ pub fn file_urls(index: &Value, family: &Value, entry: &Value) -> Result<Vec<Str
     for t in templates {
         let t = t.as_str().ok_or("a file URL template is not a string")?;
         let mut url = t.replace("{path}", &encoded);
+        if url.contains("{sha256}") {
+            let sha = entry["sha256"].as_str().filter(|s| is_commit_sha256(s));
+            let sha = sha.ok_or_else(|| format!("`{path}` has no sha256 for `{t}`"))?;
+            url = url.replace("{sha256}", sha);
+        }
         for (key, check) in [("repo", is_repo as fn(&str) -> bool), ("ref", is_ref)] {
             let placeholder = format!("{{{key}}}");
             if url.contains(&placeholder) {
@@ -366,6 +384,12 @@ pub fn file_urls(index: &Value, family: &Value, entry: &Value) -> Result<Vec<Str
         urls.push(url);
     }
     Ok(urls)
+}
+
+fn is_commit_sha256(s: &str) -> bool {
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn percent_encode(segment: &str) -> String {

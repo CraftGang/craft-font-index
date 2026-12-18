@@ -8,8 +8,12 @@ const USAGE: &str = "usage:
   craft-font-index google --repo <google/fonts checkout> [--commit <sha>] --out <index.json>
   craft-font-index noto --mirror <fetch-noto.sh mirror> --repo <google/fonts checkout>
                         --google-index <google index.json> --out <index.json>
+  craft-font-index mirror --manifests <craft-font-mirror families/> --repo <google/fonts checkout>
+                          [--commit <sha>] [--removed <removed.toml>] --out <index.json>
   craft-font-index sources --out <sources.json> <index.json>...
-The index commands also write <index.json>.gz. --commit defaults to the checkout's HEAD.
+The index commands also write <index.json>.gz. --commit defaults to the checkout's HEAD (for
+`mirror`, the HEAD of the repository holding --manifests, which should be clean). --repo gives
+`mirror` only the gflanguages data. --removed defaults to ../removed.toml beside --manifests.
 Index paths in sources.json are relative to its directory.";
 
 fn git_head(repo: &Path) -> Result<String, String> {
@@ -31,6 +35,8 @@ struct Args {
     out: Option<PathBuf>,
     commit: Option<String>,
     mirror: Option<PathBuf>,
+    manifests: Option<PathBuf>,
+    removed: Option<PathBuf>,
     google_index: Option<PathBuf>,
     rest: Vec<PathBuf>,
 }
@@ -49,6 +55,8 @@ fn parse(args: &[String]) -> Result<Option<Args>, String> {
             "--out" => a.out = Some(PathBuf::from(val("--out")?)),
             "--commit" => a.commit = Some(val("--commit")?),
             "--mirror" => a.mirror = Some(PathBuf::from(val("--mirror")?)),
+            "--manifests" => a.manifests = Some(PathBuf::from(val("--manifests")?)),
+            "--removed" => a.removed = Some(PathBuf::from(val("--removed")?)),
             "--google-index" => a.google_index = Some(PathBuf::from(val("--google-index")?)),
             "-h" | "--help" => return Ok(None),
             other if other.starts_with("--") => {
@@ -127,6 +135,29 @@ fn run(args: &[String]) -> Result<(), String> {
                 cfi::noto::build_index(&mirror, &lang, &google, None, &mut warnings)?;
             print_warnings(&warnings);
             println!("{counts:?}");
+            write_index(&index, &out, warnings.len())
+        }
+        "mirror" => {
+            let (dir, repo) = (a.manifests.ok_or(USAGE)?, a.repo.ok_or(USAGE)?);
+            let commit = match a.commit {
+                Some(c) => c,
+                None => git_head(&dir)?,
+            };
+            let removed = a.removed.unwrap_or_else(|| dir.join("../removed.toml"));
+            let tombstones = cfi::mirror::Tombstones::load(&removed)?;
+            let lang = cfi::lang::LangData::load(&repo, &mut warnings)?;
+            let curation = cfi::tags::Curation::load_default()?;
+            let manifests = cfi::mirror::load_manifests(&dir, &mut warnings)?;
+            let (index, stats) = cfi::mirror::build_index(
+                &manifests,
+                &tombstones,
+                &lang,
+                &curation,
+                &commit,
+                &mut warnings,
+            )?;
+            print_warnings(&warnings);
+            println!("{stats:#?}");
             write_index(&index, &out, warnings.len())
         }
         "sources" => {

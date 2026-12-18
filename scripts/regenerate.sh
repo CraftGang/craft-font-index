@@ -39,6 +39,7 @@ scripts/fetch-noto.sh ${2:+"$2"}
 cargo run --release -q -- google --repo "$checkout" --commit "$commit" --out indexes/google-fonts.json
 cargo run --release -q -- noto --mirror "$NOTO_MIRROR" --repo "$checkout" \
   --google-index indexes/google-fonts.json --out indexes/noto.json
-cargo run --release -q -- sources --out sources.json indexes/google-fonts.json indexes/noto.json
+cargo run --release -q -- sources --out sources.json indexes/google-fonts.json indexes/noto.json \
+  indexes/artcraft-fonts.json
 cargo test --release -q -- --include-ignored
 git diff --stat

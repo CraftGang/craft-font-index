@@ -6,8 +6,9 @@ Indexes of the font collections the Craft apps install from. The apps use them t
 |---|---|---|
 | Google Fonts | `indexes/google-fonts.json` | Every family in [google/fonts](https://github.com/google/fonts) at a pinned commit |
 | Noto | `indexes/noto.json` | The [Noto](https://notofonts.github.io) families Google Fonts doesn't carry, or carries in fewer styles: the full CJK fonts from [noto-cjk](https://github.com/notofonts/noto-cjk) releases, and script families, widths and UI variants missing from Google Fonts |
+| Craft Fonts | `indexes/artcraft-fonts.json` | The fonts of craft-font-mirror: families from their authors' own repositories and releases, checked against their licences. Fonts under OFL, Apache 2.0, MIT, CC0 and similar licences. |
 
-The repository holds only generated metadata and the generators, no font files. Clients download fonts from the source's repositories at the commit or tag the index records. Every file and licence in an index has a sha256. Only fonts under a licence that allows redistribution are listed: OFL, Apache 2.0 or the Ubuntu Font Licence for Google Fonts, OFL for Noto.
+The repository holds only generated metadata and the generators, no font files. Clients download fonts from the source's repositories at the commit or tag the index records. Every file and licence in an index has a sha256. Only fonts under a licence that allows redistribution are listed: OFL, Apache 2.0 or the Ubuntu Font Licence for Google Fonts, OFL for Noto. Craft Fonts lists the families craft-font-mirror accepted, under the licences its `docs/SPEC.md` allows (OFL, Apache 2.0, MIT, CC0 and a few others).
 
 The design is @kntrttm's, from [storytold/photocraft#1135](https://github.com/storytold/photocraft/issues/1135) and [#2453](https://github.com/storytold/photocraft/pull/2453). The Google Fonts generator is based on that PR's `xtask fonts-index`, and the format extends its schema 1.
 
@@ -42,7 +43,7 @@ The indexes and `sources.json` are JSON objects. All lists are sorted, and the s
 
 A minor version only adds fields. Any other change (removing or renaming a field, or changing a field's meaning or type) is a new major version. `schema` holds the major version as a number. photocraft#2453's reader checks that field.
 
-The current version is `1.2`. Version 1.1 had no `tags`, `copyright`, `reserved_names`, `notice_file`, `upstream`, `samples`, `sample_script`, `sample_text`, `instances` or `list_instance`; a 1.1 reader ignores them. Version 1.0 had no `source_info`, `repo`, `ref`, `license_file` or `width`, and only Google Fonts indexes. A 1.1 reader treats a 1.0 index as the Google Fonts source and builds file URLs from `base_url` and `fallback_base_url`. The Google Fonts index keeps every 1.0 field, so 1.0 readers still read it.
+The version of the Google Fonts and Noto indexes is `1.2`; the Craft Fonts index and `sources.json` are `1.3`. Version 1.2 had no `license_spdx`, `extra_files`, `archive`, entry-level `file_urls` or `{sha256}` template variable (see [Format 1.3](#format-13)); a 1.2 reader ignores the fields but would fetch the wrong URLs, which is why a client takes `sources.json` from a commit it pins: a build that doesn't know 1.3 never sees the index. Version 1.1 had no `tags`, `copyright`, `reserved_names`, `notice_file`, `upstream`, `samples`, `sample_script`, `sample_text`, `instances` or `list_instance`; a 1.1 reader ignores them. Version 1.0 had no `source_info`, `repo`, `ref`, `license_file` or `width`, and only Google Fonts indexes. A 1.1 reader treats a 1.0 index as the Google Fonts source and builds file URLs from `base_url` and `fallback_base_url`. The Google Fonts index keeps every 1.0 field, so 1.0 readers still read it.
 
 ### sources.json
 
@@ -71,13 +72,13 @@ Each entry of `indexes`:
 |---|---|---|
 | `schema` | number | The major version (`1`) |
 | `version` | string | `"MAJOR.MINOR"`, see above |
-| `source` | string | The source's ID: `google/fonts` or `notofonts`. Families from different indexes are told apart by it. |
-| `commit` | string | The commit the index was generated from (40 hex characters): of google/fonts, or of notofonts/notofonts.github.io |
+| `source` | string | The source's ID: `google/fonts`, `notofonts` or `artcraft-fonts`. Families from different indexes are told apart by it. |
+| `commit` | string | The commit the index was generated from (40 hex characters): of google/fonts, of notofonts/notofonts.github.io, or of craft-font-mirror |
 | `base_url` | string | Google Fonts only (format 1.0): `https://cdn.jsdelivr.net/gh/google/fonts@<commit>/`. A file's URL is this plus its `path`. |
 | `fallback_base_url` | string | Google Fonts only (format 1.0): `https://raw.githubusercontent.com/google/fonts/<commit>/`, for when jsDelivr fails |
 | `source_info` | object | 1.1. The source, see below |
-| `repo` | string | 1.1. The default `{repo}` for file URLs: `owner/name` on GitHub |
-| `ref` | string | 1.1. The default `{ref}` for file URLs: a commit or tag |
+| `repo` | string | 1.1. The default `{repo}` for file URLs: `owner/name` on GitHub. Absent in the Craft Fonts index, where every family names its own. |
+| `ref` | string | 1.1. The default `{ref}` for file URLs: a commit or tag. Absent with `repo`. |
 | `languages` | array | Every language any family supports, sorted by `id` (see below) |
 | `scripts` | array | Every script any family uses, sorted by `id` (see below) |
 | `samples` | object | 1.2. The default preview text per script: ISO 15924 code to a sample (see below), for every script a family or file names that has one, sorted by code |
@@ -93,7 +94,7 @@ Each entry of `indexes`:
 | `curated` | bool | `true` in the indexes this repository publishes. Clients set it to `false` for an index a user adds, whatever the file says. |
 | `file_urls` | string array | URL templates for files, best first. A client tries them in order. |
 
-A template contains `{path}` and may contain `{repo}` and `{ref}`. Both built-in indexes use:
+A template contains `{path}` and may contain `{repo}` and `{ref}`. In 1.3 a template may contain `{sha256}` instead of `{path}`. Both built-in indexes use:
 
 ```
 https://cdn.jsdelivr.net/gh/{repo}@{ref}/{path}
@@ -154,7 +155,8 @@ Scripts with neither (`Zsym`, `Lina`, ...) have no sample; their files carry the
 | `subsets` | string array | google/fonts subsets (`latin`, `latin-ext`, `japanese`, `menu`, ...); empty for other sources |
 | `languages` | number array | Positions in the top-level `languages` array |
 | `scripts` | string array | ISO 15924 codes, each in the top-level `scripts` array |
-| `license` | string | `OFL`, `APACHE2` or `UFL` |
+| `license` | string | `OFL`, `APACHE2` or `UFL`; in 1.3 also `MIT`, `CC0`, `CC-BY`, `BITSTREAM-VERA`, `DEJAVU`, or the SPDX id uppercased for a licence a reviewer accepted. A client that doesn't know a value shows it as written. |
+| `license_spdx` | string | 1.3, optional. The exact SPDX expression (`OFL-1.1`, `LicenseRef-Public-Domain`) |
 | `license_path` | string or null | Format 1.0: the licence file in google/fonts (`ofl/lato/OFL.txt`), relative to `base_url`. Null in other sources. |
 | `license_file` | object or null | 1.1. The licence file: `path`, `size`, `sha256`, and `repo` and `ref` when it isn't in the family's repository at the family's ref. Located like a font file. Null only when google/fonts has no licence file for the family. |
 | `repo`, `ref` | string | 1.1, optional. Where the family's files are, when that isn't the top-level `repo` and `ref` (the Noto CJK families are in notofonts/noto-cjk at a release tag). |
@@ -164,6 +166,8 @@ Scripts with neither (`Zsym`, `Lina`, ...) have no sample; their files carry the
 | `notice_file` | object | 1.2, optional. An Apache family's `NOTICE` file: `path`, `size`, `sha256`, located like `license_file`. Absent when the family ships none. |
 | `upstream` | string | 1.2, optional. METADATA.pb's `source.repository_url`: where the family is developed. |
 | `sample_script` | string | 1.2. The script whose sample previews the family: the script most of its files show (see "Preview text"). |
+| `extra_files` | array | 1.3, optional. Other files shipped beside the fonts that the authors ask to keep (`FONTLOG`, `AUTHORS`): `path`, `size`, `sha256`, `kind`, located like `license_file` |
+| `file_urls` | string array | 1.3, optional. URL templates that replace the source's list for this family's files: for a host other than GitHub, and for files in an archive |
 | `files` | array | The font files, sorted by path |
 
 `languages` holds the languages the source declares (google/fonts METADATA.pb), plus every living language whose base exemplar characters are all in the family's character map. A living language is one with a known speaker population that is not marked historical. Families refer to languages by position because that halves the index size. `scripts` holds the scripts of those languages, plus the family's own script: METADATA.pb's `primary_script` and the scripts of its subsets for Google Fonts, the script of the notofonts repository or CJK region for Noto.
@@ -222,8 +226,21 @@ Google Fonts: a family gets each tag above that one of its tag rows reaches with
 | `list_instance` | number | 1.2, optional. The instance a font list shows, as a position in `instances`: for an italic file (`style` `italic`, `Italic` in the file name, or every instance's name ending in `Italic`) the one named `Italic`, else the one named `Regular`. Absent when there is no such instance: the list shows the default instance (the axis defaults). Many italic variable fonts default to Thin, which is why the default isn't always the right choice. |
 | `sample_script` | string | 1.2, optional. The file's own preview script, when it isn't the family's `sample_script` (Rasa's italic has no Gujarati and shows Latin). |
 | `sample_text` | string | 1.2, optional. The file's own preview text, at most 60 characters, when no script sample fits it. |
+| `archive` | object | 1.3, optional. For a file in a release archive, which has no URL of its own: `url`, `sha256` and, when known, `size` of the archive, and `member`, the file's `path` in it |
+| `file_urls` | string array | 1.3, optional. As on a family, for this file only |
 
 A client verifies a downloaded file's size, then its sha256, then that it parses as a font, before writing it. It verifies a licence's size and sha256.
+
+### Format 1.3
+
+Format 1.3 adds optional fields, used by the Craft Fonts index:
+
+- Any entry (a family, a file, a `license_file`, `notice_file` or `extra_files` item) may carry `file_urls`, which replace the source's templates for that entry. The nearest one wins: the entry's, else the family's, else `source_info.file_urls`.
+- A template may contain `{sha256}`, filled with the entry's `sha256`, and then needs no `{path}`. The mirror serves fonts at `https://fonts.artcraft.build/v1/files/{sha256}` and licence and notice files at `https://fonts.artcraft.build/v1/licences/{sha256}`, so `source_info.file_urls` starts with the first and every licence entry carries a `file_urls` that starts with the second.
+- A file with `archive` is not published on its own. A client gets it from the mirror, or downloads the archive, checks `archive.sha256`, and unpacks `member`. A licence or notice file of such a family carries `archive` too.
+- `license_spdx`, `extra_files` and the licence values above.
+
+A client still checks every file's size, sha256 and font parsing before it writes it. Where a client's reader doesn't know 1.3 it must not read the index; `sources.json` is pinned by sha256, so a build only sees the indexes of the commit it was made with.
 
 ### Preview text
 
@@ -305,6 +322,19 @@ A family is left out when Google Fonts has a family of the same name (ignoring c
 
 Both generators treat a malformed entry, a missing or unparseable font file or an unsafe path as a warning and leave that entry out. They don't follow symlinks or run anything from the checkouts.
 
+### Craft Fonts
+
+From a checkout of craft-font-mirror: `families/*.json`, one manifest per family, and `removed.toml` if present. A manifest holds what the index needs from each font (axes, named instances, PostScript names, character map), so the generator reads no font bytes and fetches nothing. The gflanguages data comes from a google/fonts checkout.
+
+- Only manifests whose `review.state` is `accepted` are listed, and none that a `removed.toml` entry matches (`family:<slug>`, `file:<sha256>`, `upstream:<allowlist id>`).
+- Two accepted families whose names are equal ignoring case are an error that names them; a reviewer picks.
+- A file whose sha256 another family already lists is left out of the later family (order: allowlist id, then slug) and reported as a warning, so the service stores it once.
+- Languages, scripts, sample scripts and texts are computed from the files' character maps as for the other sources. `tags` come from `curation.toml`, else the category's bare tag.
+- A static file that repeats another file's style, weight and width in the same family (the `.otf` beside each `.ttf`, an `old/` directory, build masters) is left out: the `.ttf` is kept, else the file with the shallowest and then the first path. Variable fonts are all kept.
+- A manifest or file that doesn't pass the checks (unsafe path, bad hash, no PostScript name, unsupported upstream) is a warning and is left out.
+- `Craft Fonts` is `SOURCE_NAME` in `src/mirror.rs`.
+- Files hosted on GitHub use the source's templates (mirror, jsDelivr, raw.githubusercontent.com) at the manifest's commit. GitLab and Codeberg families carry their own `file_urls`. A `release-zip` family lists `archive` and the mirror only.
+
 ## Regenerating
 
 The indexes are regenerated by hand. Nothing runs on a schedule.
@@ -316,13 +346,24 @@ scripts/regenerate.sh <google/fonts commit> <notofonts.github.io commit>
 
 The script keeps a sparse, shallow google/fonts checkout (about 4 GB) in `$GOOGLE_FONTS_CHECKOUT` and the Noto mirror (about 4 GB, 1.2 GB downloaded) in `$NOTO_MIRROR`, both by default under `~/.cache/craft-font-index/`. `CJK_SANS_TAG` and `CJK_SERIF_TAG` pin the noto-cjk releases. It writes both indexes and `sources.json`, runs all tests and prints `git diff --stat`. Review the diff, then commit with the commits and tags in the message.
 
+The Craft Fonts index is regenerated apart from those two, from a craft-font-mirror checkout (clean, at the commit to record):
+
+```sh
+scripts/regenerate-mirror.sh <craft-font-mirror checkout>
+```
+
+It reuses the google/fonts checkout for the gflanguages data (fetching it if missing), writes `indexes/artcraft-fonts.json` and `sources.json`, and runs the tests that need no checkout. `scripts/regenerate.sh` keeps the Craft Fonts index in `sources.json` when it regenerates the other two.
+
 The generator on its own:
 
 ```sh
 cargo run --release -- google --repo <google/fonts checkout> --out indexes/google-fonts.json
 cargo run --release -- noto --mirror <mirror> --repo <google/fonts checkout> \
   --google-index indexes/google-fonts.json --out indexes/noto.json
-cargo run --release -- sources --out sources.json indexes/google-fonts.json indexes/noto.json
+cargo run --release -- mirror --manifests <craft-font-mirror>/families --repo <google/fonts checkout> \
+  --out indexes/artcraft-fonts.json
+cargo run --release -- sources --out sources.json indexes/google-fonts.json indexes/noto.json \
+  indexes/artcraft-fonts.json
 ```
 
 ## Tests
